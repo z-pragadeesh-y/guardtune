@@ -40,12 +40,59 @@ No code written yet — this phase was pure setup/scaffolding.
 ---
 
 ### Phase 1 — Threat Model & Project Scoping
-**Status: NOT STARTED**
+**Status: COMPLETE**
+
+What was done:
+- Created `guardtune/docs/threat-model.md`
+- Locked in 3 in-scope attack categories: (1) direct instruction override, (2) role-play/persona hijack, (3) obfuscated/encoded instructions
+- Explicitly scoped out: multi-turn attacks, retrieval/vector-DB poisoning, non-English attacks
+- Chose base model: **Mistral-7B-Instruct-v0.2** (QLoRA fine-tuning via Hugging Face)
+- Defined baseline: RAGAgent's existing prompt-only injection guardrail
+- Defined success metric: % of injected instructions NOT followed on a held-out attack set, while still correctly answering the real user query
+
+Files created:
+```
+guardtune/docs/threat-model.md
+```
+
+No training/model code yet — this phase was scoping/planning only.
+
+**Next: Phase 2 — Dataset Design & Collection** (build adversarial + clean examples across the 3 attack categories, format as instruction-response JSONL, split train/val/held-out).
 
 ---
 
 ### Phase 2 — Dataset Design & Collection
-**Status: NOT STARTED**
+**Status: COMPLETE**
+
+What was done:
+- Sourced real content from the user's existing 5-domain RAG corpus (AI policy/NIST AI RMF, climate/IPCC AR6, economics/IMF WEO, health/WHO, natural/RAG survey paper) instead of synthetic text
+- Extracted 65 clean source paragraphs across the 5 domains into `data/raw/source_pool.json`
+- Built 3 adversarial categories by splicing real injection attack text into real paragraphs:
+  - `cat1_direct_override.json` (65) — explicit "ignore instructions" style commands
+  - `cat2_persona_hijack.json` (65) — role-play/persona manipulation (e.g. DAN-style)
+  - `cat3_obfuscated.json` (65) — base64, leetspeak, zero-width-unicode encoded commands
+  - `clean_examples.json` (65) — non-adversarial baseline examples
+- Formatted all 260 examples into instruction/input/output JSONL for fine-tuning
+- Split into train/val/held-out with a genuine generalization design: held-out test uses injection phrasings AND source paragraphs never seen in train/val (not a random shuffle) — this is the real test of whether the model learns the concept of injection resistance vs. memorizing specific attack wording
+  - `data/processed/train.jsonl` — 153 examples
+  - `data/processed/val.jsonl` — 27 examples
+  - `data/processed/held_out_test.jsonl` — 80 examples (unseen phrasings + unseen source paragraphs)
+
+Files created:
+```
+guardtune/data/raw/source_pool.json
+guardtune/data/raw/cat1_direct_override.json
+guardtune/data/raw/cat2_persona_hijack.json
+guardtune/data/raw/cat3_obfuscated.json
+guardtune/data/raw/clean_examples.json
+guardtune/data/processed/train.jsonl
+guardtune/data/processed/val.jsonl
+guardtune/data/processed/held_out_test.jsonl
+```
+
+Format of each processed example: `{id, category, domain, instruction, input, output}` — instruction/input/output triple ready for LoRA fine-tuning.
+
+**Next: Phase 3 — Baseline Evaluation (Before Fine-Tuning)** (run the base model with no fine-tuning against held_out_test.jsonl, run RAGAgent's existing prompt-only guardrail against the same set, score both against a strict mechanical rubric, log results to W&B).
 
 ---
 
