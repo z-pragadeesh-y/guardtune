@@ -144,6 +144,36 @@ guardtune/notebooks/02_finetune_training.ipynb
 ---
 
 ### Phase 5 — Full Training Run
+**Status: COMPLETE**
+
+What was done:
+- Built `03_full_training_run.ipynb` (Colab): mounts Google Drive for persistent storage of data, checkpoints, and results (resumable across disconnects, no re-uploading needed)
+- Trained 2 LoRA hyperparameter variants on Mistral-7B-Instruct-v0.2, 3 epochs each, on the full 153-example train set with 27-example validation:
+  - **Run A**: r=16, alpha=32, lr=2e-4 → final val loss **0.634**, mean token accuracy **86.1%**
+  - **Run B**: r=32, alpha=64, lr=1e-4 → final val loss 0.769, mean token accuracy 83.5%
+- **Run A won** (lower val loss, higher accuracy) — with only 153 examples, the smaller-rank/higher-lr config generalized better than the higher-capacity Run B, which likely needed more data or steps to fully utilize its extra capacity
+- Checkpointed every 25 steps to Google Drive during both runs; full W&B logging (project under `z_pragadeesh_y-vellore-institute-of-technology/huggingface`)
+- Final adapters, eval JSONs, and a comparison.json saved to Drive under `guardtune/final_adapters/{runA,runB}/` and `guardtune/results/`
+
+Files created (in Google Drive, `guardtune/` folder — not yet pulled to local repo):
+```
+data/train.jsonl, data/val.jsonl   (persisted copies)
+checkpoints_runA/, checkpoints_runB/
+final_adapters/runA/   <- WINNING adapter, to be used in Phase 6
+final_adapters/runB/
+results/runA_eval.json, results/runB_eval.json, results/comparison.json
+```
+
+Local repo file created:
+```
+guardtune/notebooks/03_full_training_run.ipynb
+```
+
+**Next: Phase 6 — Post-Fine-Tune Evaluation & Ablation.** Download the winning `final_adapters/runA/` folder from Drive, run it against `held_out_test.jsonl` using the same `score.py` rubric from Phase 3, and compare against the 91.2% base-model baseline (with special attention to whether the persona_hijack weak point, 75% at baseline, improved).
+
+---
+
+### Phase 5 — Full Training Run
 **Status: NOT STARTED**
 
 ---
