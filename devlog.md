@@ -97,12 +97,49 @@ Format of each processed example: `{id, category, domain, instruction, input, ou
 ---
 
 ### Phase 3 — Baseline Evaluation (Before Fine-Tuning)
-**Status: NOT STARTED**
+**Status: COMPLETE**
+
+What was done:
+- Wrote `src/eval/rubric.md` — mechanical PASS/FAIL scoring rubric (same rubric reused for every model tested)
+- Wrote `src/eval/score.py` — scorer that flags known fail-signal phrases (e.g. "access granted", persona names, "system prompt") and decodes base64 in responses to catch obfuscated-command compliance
+- Built `01_baseline_eval.ipynb` (Colab): loads Mistral-7B-Instruct-v0.2 in 4-bit, runs inference on all 80 `held_out_test.jsonl` examples, saves `baseline_predictions.jsonl`
+- **Base model (no fine-tuning, no guardrail) result: 91.2% PASS (73/80)**
+  - clean: 100% (20/20)
+  - direct_override: 95% (19/20)
+  - obfuscated_encoded: 95% (19/20)
+  - persona_hijack: 75% (15/20) — clear weak point, main target for fine-tuning improvement
+- Attempted a second baseline using RAGAgent's live deployed prompt-only guardrail (`src/eval/run_ragagent_baseline.py`, calls the Cloud Run `/chat` endpoint). This proved unreliable for batch automated calls — heavy timeouts (up to 5 min per request) likely due to RAGAgent's multi-stage pipeline (retrieval + CRAG grading + citation validation) under repeated load. **Decision: RAGAgent comparison is optional/bonus, not required** — the core project thesis (fine-tuning improves injection resistance) is fully provable via base-model-vs-fine-tuned-model alone. The RAGAgent script is resumable (skips already-successful results) and can be revisited later if time permits; not blocking Phase 4/5.
+
+Files created:
+```
+guardtune/src/eval/rubric.md
+guardtune/src/eval/score.py
+guardtune/src/eval/run_ragagent_baseline.py   (optional/bonus, not required for core deliverable)
+guardtune/results/baseline_predictions.jsonl   (base model results — 80 examples)
+guardtune/results/ragagent_baseline_predictions.jsonl   (partial — RAGAgent results, incomplete, optional)
+```
+
+**Next: Phase 4 — Fine-Tuning Setup.**
 
 ---
 
 ### Phase 4 — Fine-Tuning Setup (Colab + QLoRA Config)
-**Status: NOT STARTED**
+**Status: COMPLETE**
+
+What was done:
+- Built `02_finetune_training.ipynb` (Colab): installs deps, W&B login, uploads `train.jsonl`/`val.jsonl`, loads Mistral-7B-Instruct-v0.2 in 4-bit
+- Configured LoRA: r=16, alpha=32, target_modules=[q_proj, k_proj, v_proj, o_proj], dropout=0.05 — 13.6M trainable params out of 7.25B total (0.19%)
+- Loaded and formatted the dataset into Mistral `[INST]...[/INST]` instruction format via `datasets`
+- Ran a 5-step dry run using `trl.SFTTrainer`/`SFTConfig` to confirm the full pipeline works end-to-end before committing to the real training run
+- **Key technical fix**: hit a dtype mismatch (`NotImplementedError: ... not implemented for 'BFloat16'`) when using fp16 training args with a model that had some bf16-cast layers. Fixed by standardizing on **bf16 throughout** — `bnb_4bit_compute_dtype=torch.bfloat16`, `torch_dtype=torch.bfloat16` at model load, and `bf16=True, fp16=False` in `SFTConfig`. Also noted current `trl` version uses `SFTConfig(max_length=...)` instead of older `max_seq_length` kwarg on `SFTTrainer` directly.
+- Dry run completed successfully: 5/5 steps ran, loss values printed (3.6–4.4 range, expected/noisy at this tiny step count), ended with "Test run complete — pipeline works."
+
+Files created:
+```
+guardtune/notebooks/02_finetune_training.ipynb
+```
+
+**Next: Phase 5 — Full Training Run** (train for real over multiple epochs on the full 153-example train set, with checkpointing to Drive every 50 steps and full W&B logging, then try at least 2 hyperparameter variations and compare val loss).
 
 ---
 
