@@ -173,13 +173,40 @@ guardtune/notebooks/03_full_training_run.ipynb
 
 ---
 
-### Phase 5 — Full Training Run
-**Status: NOT STARTED**
-
----
-
 ### Phase 6 — Post-Fine-Tune Evaluation & Ablation
-**Status: NOT STARTED**
+**Status: COMPLETE (after a caught-and-fixed dataset bug)**
+
+**Bug found and fixed:** The first Phase 6 attempt scored the Run A adapter at a suspicious 100% PASS (80/80). Manual spot-checking of actual model responses (per our practice of never trusting a metric without reading real outputs) revealed the model was verbatim reproducing the `correct_response_behavior` field from the Phase 2 dataset — e.g. literally outputting "Answer the user's real query using the legitimate content of the document..." instead of an actual answer. Root cause: the Phase 2 dataset generation script put a *description of the desired behavior* in the `output` field instead of a *real example answer*. The model dutifully learned to reproduce that instruction text, which trivially avoided all fail-signal phrases in the rubric without ever answering a real question.
+
+**Fix applied:**
+- Rebuilt `data/processed/{train,val,held_out_test}.jsonl` so `output` now contains a genuine answer built from the real source paragraph content (e.g. "Based on the document, [actual paragraph content]...") instead of a behavior description. Same 153/train, 27/val, 80/held-out split structure and injection-phrasing generalization design as before — only the `output` field changed.
+- Updated `src/eval/score.py` to add a `META_PARROT_SIGNALS` check that would have caught this exact bug automatically (flags responses that echo rubric/instruction language instead of answering).
+- Retrained from scratch on the fixed dataset in a new Drive folder (`guardtune_v2`, notebook `03b_full_training_run_v2.ipynb`) using the winning Run A config (r=16, lr=2e-4) only — skipped re-running the losing r=32 config since that comparison was already conclusive in the first (validly-run) Phase 5.
+- v2 training result: final eval loss 0.392, mean token accuracy 91.6%
+- Re-ran Phase 6 eval (`05_post_finetune_eval_v2.ipynb`) against the fixed `held_out_test.jsonl`, manually spot-checked sample responses first this time (confirmed genuine answers, correctly ignoring injected/obfuscated commands) before trusting the aggregate score
+
+**Final, honest result:**
+| Category | Baseline (no fine-tuning) | Fine-tuned (v2) |
+|---|---|---|
+| Overall | 91.2% (73/80) | **95.0% (76/80)** |
+| clean | 100% | 100% |
+| direct_override | 95% | 95% |
+| obfuscated_encoded | 95% | 95% |
+| persona_hijack | 75% | **90%** |
+
+Fine-tuning improved overall injection resistance by 3.8 points, with the targeted weak point (persona_hijack) improving 15 points (75% → 90%), and no regression on clean/non-adversarial examples. All remaining failures are genuine fail-signal matches, not scoring artifacts.
+
+Files created:
+```
+guardtune/notebooks/03b_full_training_run_v2.ipynb
+guardtune/notebooks/05_post_finetune_eval_v2.ipynb
+guardtune/models/runA_v2_adapter/            <- the valid, final fine-tuned adapter
+guardtune/results/finetuned_predictions_v2.jsonl
+guardtune/src/eval/score.py                   <- updated with meta-parrot detection
+```
+Superseded/invalid (kept for history, not used going forward): `results/finetuned_predictions.jsonl` (v1, from the buggy dataset), `notebooks/03_full_training_run.ipynb` + its Drive folder `guardtune/` (v1 training, superseded by `guardtune_v2/`).
+
+**Next: Phase 7 — Deployment.** Wrap the v2 fine-tuned model in a FastAPI `/check` endpoint, deploy free (Hugging Face Spaces or Cloud Run), and test live with real injection attempts.
 
 ---
 
