@@ -215,5 +215,35 @@ Superseded/invalid (kept for history, not used going forward): `results/finetune
 
 ---
 
+### Phase 7 — Deployment
+**Status: IN PROGRESS (Step 1 of 2 complete)**
+
+**Step 1: Merge, quantize, upload — COMPLETE.**
+
+This step went through significant trial and error (documented here so a future session doesn't repeat the same dead ends):
+
+- **Attempt 1** (PyTorch `merge_and_unload()` + `save_pretrained`): repeatedly crashed Colab. Root cause: writing a merged ~14GB fp16 model to disk requires materializing it in system RAM, and free Colab's ~12GB RAM isn't enough regardless of GPU/CPU runtime choice. This approach is not viable on free Colab for a 7B model — noted for future reference.
+- **Attempt 2** (GGUF-native merge via llama.cpp, avoiding ever loading the full model in PyTorch): the right approach, but required fixing a chain of issues:
+  - `llama.cpp` build OOM'd with default parallel jobs — fixed with `-j 2`
+  - `convert_hf_to_gguf.py` needs a local model directory, not a bare HF repo id — fixed by `snapshot_download` first
+  - `convert_lora_to_gguf.py` needs the adapter in `.bin` format, not `.safetensors` — fixed by converting via `safetensors.torch.load_file` + `torch.save`
+  - `convert_lora_to_gguf.py`'s `--base` flag also needs a local directory, not a repo id — this was the key fix that unblocked LoRA conversion
+  - `huggingface_hub` version conflicts cascaded across multiple pip installs (transformers wants `>=0.34,<1.0`; `>=1.0` breaks on a `hf_xet` import bug; `<0.34` breaks `transformers` itself) — resolved by pinning exactly `huggingface_hub>=0.34.0,<1.0` in a single clean install
+  - An interrupted quantize step (manually stopped) produced a truncated file, and cleanup code deleted the source files before verifying the output — fixed in the final notebook by adding a size-check assertion before any cleanup runs, and by never manually interrupting the quantize step
+
+**Final working notebook**: `notebooks/06_final_v2_merge_convert_upload.ipynb` — builds llama.cpp, converts base model + adapter to GGUF separately, merges via `llama-export-lora`, quantizes to Q4_K_M (4-bit), uploads to Hugging Face.
+
+**Result**: Fine-tuned model live at **https://huggingface.co/denpivotal/guardtune-mistral-7b-gguf** (`guardtune-Q4_K_M.gguf`, ~4.17GB, 4.83 bits/weight).
+
+Files created:
+```
+guardtune/notebooks/06_final_v2_merge_convert_upload.ipynb
+```
+(Intermediate/broken notebook attempts from this debugging process are not kept in the repo — only the final working version.)
+
+**Next: Step 2** — build a FastAPI `/check` endpoint using `llama-cpp-python` that loads this GGUF model from Hugging Face, then deploy it as a free Hugging Face Space (CPU tier). Test live with real injection examples.
+
+---
+
 ### Phase 8 — Documentation, Polish & Resume Packaging
 **Status: NOT STARTED**
