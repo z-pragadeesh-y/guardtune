@@ -305,4 +305,16 @@ guardtune/api/test.json
 ---
 
 ### Phase 8 — Documentation, Polish & Resume Packaging
-**Status: NOT STARTED**
+**Status: COMPLETE (documentation only — resume/LinkedIn packaging intentionally skipped per user preference)**
+
+What was done:
+- Wrote a full project `README.md` covering: problem statement, threat model summary, honest results table (baseline vs. fine-tuned, all 4 categories), architecture diagram, complete project structure, how to reproduce/run locally, tech stack, and an explicit limitations section (including the dataset bug caught in Phase 6, documented rather than hidden)
+- README links to the live Cloud Run endpoint and the Hugging Face model repo
+- Resume bullet writing, LinkedIn project entry, and skill-tagging were explicitly out of scope for this phase per user instruction — repo documentation only
+
+Files created/changed:
+```
+guardtune/README.md   (replaced the Phase 0 placeholder)
+```
+
+**Project status: all 9 phases (0–8) complete.** GuardTune is a finished, deployed, documented project: real adversarial dataset built from the user's own RAG corpus, QLoRA fine-tuning with a genuine honest result (95.0% vs. 91.2% baseline), and a live, working API endpoint on Google Cloud Run.
