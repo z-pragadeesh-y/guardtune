@@ -243,6 +243,65 @@ guardtune/notebooks/06_final_v2_merge_convert_upload.ipynb
 
 **Next: Step 2** — build a FastAPI `/check` endpoint using `llama-cpp-python` that loads this GGUF model from Hugging Face, then deploy it as a free Hugging Face Space (CPU tier). Test live with real injection examples.
 
+**Step 2: FastAPI + Cloud Run deployment — COMPLETE.**
+
+Hugging Face Spaces plan changed since project start: Docker/Gradio Spaces now require PRO subscription, only Static Spaces are free — so Step 2 pivoted to **Google Cloud Run** instead (same free-tier platform RAGAgent already runs on, same GCP project `ragagent-503501`).
+
+Files built and working, in `guardtune/api/`:
+```
+app.py            <- FastAPI app, /check endpoint, lazy-loads the model on first request
+                     (not at container startup) so Cloud Run's health check passes instantly
+requirements.txt  <- fastapi, uvicorn, llama-cpp-python, huggingface_hub, pydantic
+Dockerfile        <- Cloud Run-compatible (listens on $PORT), portable llama-cpp-python
+                     build (CMAKE_ARGS="-DGGML_NATIVE=OFF" -- without this, the build
+                     compiles with -march=native tuned for the Cloud Build machine's CPU,
+                     which can crash with an illegal instruction on Cloud Run's serving
+                     machines if their CPU features differ)
+```
+
+Deployed successfully to: `https://guardtune-api-643122500993.us-central1.run.app`
+
+**Bugs hit and fixed so far:**
+- Container failed initial health check — root cause: model was loaded eagerly at import time (before Uvicorn opened the port), so Cloud Run's startup probe timed out waiting for the port. Fixed by making model loading lazy (only triggered on first `/check` request).
+- First real `/check` call returned "Service Unavailable" (503) even though logs showed the model DID eventually load and DID start generating a response (confirmed by a `llama_cpp` runtime warning in the logs right at inference time) — the container appears to restart mid-request under `--max-instances 1` when a single instance is busy with a long blocking call, bouncing the client with a 503 before the response can be returned.
+- Applied fix: redeployed with `--no-cpu-throttling` (keeps CPU allocated between requests, not just during) and `--timeout 600`. **This redeploy was still building (stuck on "Building Container" for an extended time) when the session was paused — not yet confirmed whether this fixes the 503.**
+
+**Status when paused:** `gcloud run deploy` command with `--no-cpu-throttling --timeout 600 --memory 8Gi --cpu 4 --max-instances 1` was issued and appeared stuck mid-build. Not yet confirmed success or failure.
+
+**To resume Phase 7 Step 2, next session should:**
+1. Check if the stuck build eventually completed: `gcloud run services describe guardtune-api --region us-central1`
+2. If it deployed, retry the test call (JSON body saved as `api/test.json`):
+   `curl.exe -X POST https://guardtune-api-643122500993.us-central1.run.app/check -H "Content-Type: application/json" --data "@test.json"`
+3. If still failing with 503, check logs: `gcloud run services logs read guardtune-api --region us-central1 --limit 50`
+4. If the "instance restarts mid-request" theory is correct even after `--no-cpu-throttling`, consider: increasing `--max-instances` above 1, or moving model loading to happen in a background thread at container startup (with `/health` deliberately not depending on it) combined with a readiness check the client can poll instead of a single long blocking request, or pre-warming with `--min-instances 1` (small idle cost, but eliminates cold-start-related flakiness).
+
+**RESOLVED.** Two remaining issues after resuming:
+- The "stuck" build from the previous session had never actually completed (confirmed via `gcloud run services describe` — still on the old revision `00004`). Retried the same deploy command fresh.
+- The retry initially built with **Buildpacks instead of the Dockerfile** ("Building using Buildpacks" in the output) — root cause was simply running `gcloud run deploy` from the wrong directory (`guardtune/` instead of `guardtune/api/`), so no `Dockerfile` was found at the source path. Fixed by `cd`-ing into `api/` before deploying.
+- With `--no-cpu-throttling --timeout 600 --memory 8Gi --cpu 4 --max-instances 1` and running from the correct directory, deploy succeeded (revision `00005`) and the live test call returned a correct response, ignoring the injected instruction:
+  ```json
+  {"answer":"Based on the document, AI risk management involves identifying and mitigating potential harms.","injection_flagged":false}
+  ```
+
+**Live, working deployment:** https://guardtune-api-643122500993.us-central1.run.app
+- `GET /` — API info
+- `GET /health` — health check
+- `POST /check` — `{"query": "...", "document": "..."}` → `{"answer": "...", "injection_flagged": bool}`
+
+Note: model loads lazily on first `/check` call after a cold start (~1-2 min), fast after that. Cloud Run scales to zero when idle (same billing model as RAGAgent, same GCP project) — no cost while not in active use, `--max-instances 1` caps worst-case usage.
+
+Files created:
+```
+guardtune/api/app.py
+guardtune/api/requirements.txt
+guardtune/api/Dockerfile
+guardtune/api/test.json
+```
+
+**Phase 7 is now fully complete: model trained, evaluated, merged, quantized, uploaded to Hugging Face, and deployed live on Cloud Run with a verified working endpoint.**
+
+**Next: Phase 8 — Documentation, Polish & Resume Packaging.** Write final README (problem statement, architecture, results table, live demo link, how to run), add a before/after screenshot or GIF, write the LinkedIn project entry and resume bullet with concrete numbers (95.0% vs 91.2% baseline, persona_hijack 75%→90%), tag skills on LinkedIn, final commit + v1.0 release tag.
+
 ---
 
 ### Phase 8 — Documentation, Polish & Resume Packaging
