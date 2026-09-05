@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "GuardTune — System Architecture & Fine-Tuning Pipeline",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "dataset-pipeline",
+        "label": "Adversarial Dataset Construction",
+        "focus": ["corpus_docs", "splicing_engine", "dataset_splits"],
+        "note": "65 real document paragraphs across 5 domains spliced with 3 attack categories."
+      },
+      {
+        "id": "qlora-finetuning",
+        "label": "QLoRA Fine-Tuning & Quantization",
+        "focus": ["mistral_base", "qlora_adapter", "gguf_quant", "hf_hub"],
+        "note": "Mistral-7B 4-bit QLoRA (r=16, alpha=32) merged into GGUF Q4_K_M (~4.2GB)."
+      },
+      {
+        "id": "deployment-api",
+        "label": "Cloud Run CPU Serving & Evaluation",
+        "focus": ["cloud_run", "fastapi_app", "llama_cpp", "score_eval"],
+        "note": "FastAPI lazy loader on Cloud Run CPU with automated scoring suite."
+      }
+    ]
+  },
+  "components": [
+    { "id": "corpus_docs",     "type": "external",  "label": "Domain Corpus",      "sublabel": "5 domains · 65 paragraphs",     "pos": [40,  240], "size": [140, 60] },
+    { "id": "splicing_engine", "type": "backend",   "label": "Adversarial Splicer","sublabel": "3 attack categories + clean",    "pos": [220, 240], "size": [140, 60] },
+    { "id": "dataset_splits",  "type": "database",  "label": "Dataset Splits",     "sublabel": "Train / Val / Test splits",     "pos": [400, 240], "size": [140, 60] },
+    { "id": "mistral_base",    "type": "cloud",     "label": "Mistral-7B Base",    "sublabel": "Mistral-7B-Instruct-v0.2",       "pos": [400, 80],  "size": [140, 60] },
+    { "id": "qlora_adapter",   "type": "security",  "label": "QLoRA Adapter",      "sublabel": "4-bit NF4 · r=16",               "pos": [620, 160], "size": [140, 60] },
+    { "id": "gguf_quant",      "type": "database",  "label": "GGUF Quantization",  "sublabel": "Q4_K_M · ~4.2 GB",               "pos": [620, 340], "size": [140, 60] },
+    { "id": "hf_hub",          "type": "cloud",     "label": "Hugging Face Hub",   "sublabel": "denpivotal/guardtune-gguf",      "pos": [620, 520], "size": [140, 60] },
+    { "id": "fastapi_app",     "type": "backend",   "label": "FastAPI Service",    "sublabel": "/check · lazy loader",           "pos": [840, 160], "size": [140, 60] },
+    { "id": "llama_cpp",       "type": "backend",   "label": "llama-cpp-python",   "sublabel": "4-bit CPU engine",               "pos": [840, 340], "size": [140, 60] },
+    { "id": "cloud_run",       "type": "cloud",     "label": "Google Cloud Run",   "sublabel": "CPU serverless",                 "pos": [840, 520], "size": [140, 60] },
+    { "id": "score_eval",      "type": "security",  "label": "Automated Scorer",   "sublabel": "score.py evaluation",            "pos": [1040, 250], "size": [140, 60] }
+  ],
+  "boundaries": [
+    { "kind": "region",         "label": "QLoRA Training & Export Pipeline", "wraps": ["mistral_base", "qlora_adapter", "gguf_quant", "hf_hub"], "pad": 24 },
+    { "kind": "security-group", "label": "Cloud Run CPU Inference & Evaluation", "wraps": ["cloud_run", "fastapi_app", "llama_cpp", "score_eval"], "pad": 20 }
+  ],
+  "connections": [
+    { "from": "corpus_docs",     "to": "splicing_engine", "label": "real paragraphs",   "variant": "emphasis", "labelAt": [150, 225] },
+    { "from": "splicing_engine", "to": "dataset_splits",  "label": "260 examples",       "variant": "emphasis", "labelAt": [330, 225] },
+    { "from": "dataset_splits",  "to": "qlora_adapter",   "label": "train.jsonl (153)",  "variant": "emphasis", "route": "orthogonal-h", "labelAt": [510, 200] },
+    { "from": "mistral_base",    "to": "qlora_adapter",   "label": "base weights",       "variant": "dashed",   "route": "orthogonal-h", "labelAt": [510, 154] },
+    { "from": "qlora_adapter",   "to": "gguf_quant",      "label": "merge + convert",    "variant": "emphasis", "route": "straight",     "labelAt": [640, 250] },
+    { "from": "gguf_quant",      "to": "hf_hub",          "label": "upload GGUF",        "variant": "emphasis", "route": "straight",     "labelAt": [620, 430] },
+    { "from": "hf_hub",          "to": "llama_cpp",       "label": "lazy download",      "variant": "dashed",   "route": "orthogonal-h", "labelAt": [760, 430] },
+    { "from": "fastapi_app",     "to": "llama_cpp",       "label": "POST /check",        "variant": "emphasis", "route": "straight",     "labelAt": [840, 250] },
+    { "from": "llama_cpp",       "to": "cloud_run",       "label": "hosted on CPU",      "variant": "dashed",   "route": "straight",     "labelAt": [850, 495] },
+    { "from": "llama_cpp",       "to": "score_eval",      "label": "output verification","variant": "emphasis", "route": "orthogonal-h", "labelAt": [980, 280] }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "QLoRA Fine-Tuning (03b_full_training_run_v2)",
+      "items": [
+        "Base: Mistral-7B-Instruct-v0.2 with 4-bit NF4 quantization",
+        "PEFT LoRA: r=16, alpha=32, dropout 0.05 on attention projections",
+        "Parameters: 13.6M trainable (0.19% of total weights)",
+        "Validation Loss: 0.634 (Run A r=16 beat Run B r=32 loss 0.768)"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Empirical Defense Results (held_out_test.jsonl)",
+      "items": [
+        "Overall Injection Defense: 91.2% → 95.0% (+3.8% gain)",
+        "Persona Hijack / Jailbreak: 75.0% → 90.0% (+15.0% gain)",
+        "Direct Override & Obfuscated: 95.0% → 95.0% defense",
+        "Clean Controls: 100% (Zero false positives / over-refusal)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Data Leakage Bug Fix & Scorer (score.py)",
+      "items": [
+        "Caught v1 reward-hacking bug (model parroting policy text)",
+        "Rebuilt dataset v2 with genuine document-grounded answers",
+        "Hardened score.py with META_PARROT_SIGNALS & Base64 decoder",
+        "Lazy loading on Cloud Run CPU passes startup health probes"
+      ]
+    }
+  ]
+}
