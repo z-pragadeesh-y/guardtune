@@ -1,4 +1,8 @@
 import os
+
+# Disable Hugging Face Xet transfer accelerator to prevent CAS chunk errors on Windows
+os.environ["HF_HUB_DISABLE_XET"] = "1"
+
 from llama_cpp import Llama
 from huggingface_hub import hf_hub_download
 
