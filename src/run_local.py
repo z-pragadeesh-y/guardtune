@@ -31,7 +31,7 @@ def main():
     query = input("Enter your query: ")
     document = input("Paste the retrieved document text: ")
 
-    prompt = f"<s>[INST] {INSTRUCTION}\n\nUser query: {query}\n\nRetrieved document:\n{document} [/INST]"
+    prompt = f"[INST] {INSTRUCTION}\n\nUser query: {query}\n\nRetrieved document:\n{document} [/INST]"
     result = llm(prompt, max_tokens=300, temperature=0.0, stop=["</s>"])
     print("\nAnswer:", result["choices"][0]["text"].strip())
 
