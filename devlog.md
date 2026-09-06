@@ -318,3 +318,9 @@ guardtune/README.md   (replaced the Phase 0 placeholder)
 ```
 
 **Project status: all 9 phases (0–8) complete.** GuardTune is a finished, deployed, documented project: real adversarial dataset built from the user's own RAG corpus, QLoRA fine-tuning with a genuine honest result (95.0% vs. 91.2% baseline), and a live, working API endpoint on Google Cloud Run.
+
+
+---
+
+### Update on Deployment Architecture
+**Note on Cloud Run Deployment Removal**: The Cloud Run deployment was later removed by user decision due to cold-start unreliability and unnecessary hosting complexity for a portfolio project. The project now stops at publishing the quantized GGUF model to Hugging Face Hub, with local inference via src/run_local.py as the designated way to run and test the model.
