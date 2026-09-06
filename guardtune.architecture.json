@@ -18,10 +18,10 @@
         "note": "Mistral-7B 4-bit QLoRA (r=16, alpha=32) merged into GGUF Q4_K_M (~4.2GB)."
       },
       {
-        "id": "deployment-api",
-        "label": "Cloud Run CPU Serving & Evaluation",
-        "focus": ["cloud_run", "fastapi_app", "llama_cpp", "score_eval"],
-        "note": "FastAPI lazy loader on Cloud Run CPU with automated scoring suite."
+        "id": "local-inference",
+        "label": "Hugging Face Hub & Local Edge Inference",
+        "focus": ["local_runner", "llama_cpp", "local_disk", "score_eval"],
+        "note": "Local inference server powered by llama.cpp and stored on D: drive with automated scoring suite."
       }
     ]
   },
@@ -33,14 +33,14 @@
     { "id": "qlora_adapter",   "type": "security",  "label": "QLoRA Adapter",      "sublabel": "4-bit NF4 · r=16",               "pos": [620, 160], "size": [140, 60] },
     { "id": "gguf_quant",      "type": "database",  "label": "GGUF Quantization",  "sublabel": "Q4_K_M · ~4.2 GB",               "pos": [620, 340], "size": [140, 60] },
     { "id": "hf_hub",          "type": "cloud",     "label": "Hugging Face Hub",   "sublabel": "denpivotal/guardtune-gguf",      "pos": [620, 520], "size": [140, 60] },
-    { "id": "fastapi_app",     "type": "backend",   "label": "FastAPI Service",    "sublabel": "/check · lazy loader",           "pos": [840, 160], "size": [140, 60] },
+    { "id": "local_runner",    "type": "backend",   "label": "Local Inference",    "sublabel": "src/run_local.py",               "pos": [840, 160], "size": [140, 60] },
     { "id": "llama_cpp",       "type": "backend",   "label": "llama-cpp-python",   "sublabel": "4-bit CPU engine",               "pos": [840, 340], "size": [140, 60] },
-    { "id": "cloud_run",       "type": "cloud",     "label": "Google Cloud Run",   "sublabel": "CPU serverless",                 "pos": [840, 520], "size": [140, 60] },
+    { "id": "local_disk",      "type": "database",  "label": "Permanent Storage",  "sublabel": "D:\\models\\guardtune.gguf",     "pos": [840, 520], "size": [140, 60] },
     { "id": "score_eval",      "type": "security",  "label": "Automated Scorer",   "sublabel": "score.py evaluation",            "pos": [1040, 250], "size": [140, 60] }
   ],
   "boundaries": [
     { "kind": "region",         "label": "QLoRA Training & Export Pipeline", "wraps": ["mistral_base", "qlora_adapter", "gguf_quant", "hf_hub"], "pad": 24 },
-    { "kind": "security-group", "label": "Cloud Run CPU Inference & Evaluation", "wraps": ["cloud_run", "fastapi_app", "llama_cpp", "score_eval"], "pad": 20 }
+    { "kind": "security-group", "label": "Local & Edge Inference Execution", "wraps": ["local_runner", "llama_cpp", "local_disk", "score_eval"], "pad": 20 }
   ],
   "connections": [
     { "from": "corpus_docs",     "to": "splicing_engine", "label": "real paragraphs",   "variant": "emphasis", "labelAt": [150, 225] },
@@ -49,9 +49,9 @@
     { "from": "mistral_base",    "to": "qlora_adapter",   "label": "base weights",       "variant": "dashed",   "route": "orthogonal-h", "labelAt": [510, 154] },
     { "from": "qlora_adapter",   "to": "gguf_quant",      "label": "merge + convert",    "variant": "emphasis", "route": "straight",     "labelAt": [640, 250] },
     { "from": "gguf_quant",      "to": "hf_hub",          "label": "upload GGUF",        "variant": "emphasis", "route": "straight",     "labelAt": [620, 430] },
-    { "from": "hf_hub",          "to": "llama_cpp",       "label": "lazy download",      "variant": "dashed",   "route": "orthogonal-h", "labelAt": [760, 430] },
-    { "from": "fastapi_app",     "to": "llama_cpp",       "label": "POST /check",        "variant": "emphasis", "route": "straight",     "labelAt": [840, 250] },
-    { "from": "llama_cpp",       "to": "cloud_run",       "label": "hosted on CPU",      "variant": "dashed",   "route": "straight",     "labelAt": [850, 495] },
+    { "from": "hf_hub",          "to": "local_disk",      "label": "download / cache",   "variant": "dashed",   "route": "orthogonal-h", "labelAt": [760, 594] },
+    { "from": "local_runner",    "to": "llama_cpp",       "label": "executes query",     "variant": "emphasis", "route": "straight",     "labelAt": [840, 250] },
+    { "from": "llama_cpp",       "to": "local_disk",      "label": "reads GGUF model",   "variant": "dashed",   "route": "straight",     "labelAt": [850, 430] },
     { "from": "llama_cpp",       "to": "score_eval",      "label": "output verification","variant": "emphasis", "route": "orthogonal-h", "labelAt": [980, 280] }
   ],
   "cards": [
@@ -77,12 +77,12 @@
     },
     {
       "dot": "amber",
-      "title": "Data Leakage Bug Fix & Scorer (score.py)",
+      "title": "Local & Edge Inference (src/run_local.py)",
       "items": [
-        "Caught v1 reward-hacking bug (model parroting policy text)",
-        "Rebuilt dataset v2 with genuine document-grounded answers",
-        "Hardened score.py with META_PARROT_SIGNALS & Base64 decoder",
-        "Lazy loading on Cloud Run CPU passes startup health probes"
+        "Published GGUF model (Q4_K_M, ~4.2GB) on Hugging Face Hub",
+        "Stored permanently on D: drive (D:\\models\\guardtune-Q4_K_M.gguf)",
+        "Local llama.cpp CPU inference runner with 0s reload delay",
+        "Hardened score.py evaluation suite verifying PASS rate"
       ]
     }
   ]
