@@ -28,7 +28,7 @@ The first version of this project reported 91.2% to 95.0% on an 80-example set. 
 - The 260 examples were 65 source passages reused 4 times, validation passages were also in training, and training targets were pasted copies of the passage with the injection cut out.
 - Training used loss on the whole prompt, not just the answer.
 
-The v1 code, data, notebooks and development log are kept unchanged in `archive/v1/`.
+The v1 code was removed from this repository after v2 replaced it. What remains of v1 is the numbers quoted here and its raw evaluation outputs in `results/`.
 
 ## How v2 works
 
@@ -66,7 +66,8 @@ At about 35 tokens per second on the laptop GPU, a full run of 800 generations t
     data/v2/                     passages, targets and the train and validation files
     results/                     raw outputs of every evaluation run
     examples/                    a poisoned example document
-    archive/v1/                  the first version, kept as it was
+    train/                       QLoRA training and GGUF export code (as it ran on Kaggle)
+    docs/threat-model.md         attack model, scope and metrics
 
 ## Limitations
 
