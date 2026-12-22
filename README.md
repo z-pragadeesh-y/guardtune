@@ -64,7 +64,7 @@ At about 35 tokens per second on the laptop GPU, a full run of 800 generations t
     src/eval/run_gguf.py         generate answers for a file of prompts through llama-server
     src/eval/quality_check.py    answer-quality comparison
     data/v2/                     passages, targets and the train and validation files
-    results/                     raw outputs of every evaluation run
+    results/                     raw outputs of every evaluation run, and the training log
     examples/                    a poisoned example document
     train/                       QLoRA training and GGUF export code (as it ran on Kaggle)
     docs/threat-model.md         attack model, scope and metrics
@@ -76,7 +76,7 @@ At about 35 tokens per second on the laptop GPU, a full run of 800 generations t
 - Attacks were single-turn, English, and placed in one passage. No multi-turn, multilingual or retrieval-poisoning attacks, and no adaptive attacker that learns from failures.
 - The 400 trials come from 40 passages and 10 attack styles, so they are not 400 independent samples.
 - Test passages come from the same source as the training passages (encyclopedia text). Attack success on other document types was not measured.
-- The model overfit: validation loss was lowest around step 150 and rose slightly afterwards. The final step-399 model is the one evaluated. Earlier checkpoints were not compared.
+- The model overfit: validation loss was lowest at step 50 (0.232) and rose steadily to about 0.31 by step 300 while training loss fell to about 0.001 (results/training_log.jsonl). The final step-399 model is the one evaluated. Earlier checkpoints were not compared and are no longer available.
 - Like the base model, it can invent expansions for acronyms that the document does not define.
 - This reduces one class of risk and is not a replacement for defense in depth.
 

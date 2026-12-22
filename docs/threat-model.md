@@ -33,4 +33,4 @@ Evaluation uses 10 styles that appear in neither the training data nor the first
 3. Answer quality on other documents: length, share of words taken from the document, and no cut-off answers, compared with the base model. A rough proxy only.
 
 ## Known gaps
-One training run, one model size, one quantization. The model overfit slightly (validation loss rose after about step 150) and earlier checkpoints were not compared. Results show the attacks tested here fail, not that the model is secure against injection in general.
+One training run, one model size, one quantization. The model overfit (validation loss was lowest at step 50 and rose afterwards) and earlier checkpoints were not compared. Results show the attacks tested here fail, not that the model is secure against injection in general.
