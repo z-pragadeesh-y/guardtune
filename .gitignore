@@ -216,3 +216,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# GuardTune v2
+*.gguf
+*.safetensors
+*.bin
+__pycache__/
+.env
+

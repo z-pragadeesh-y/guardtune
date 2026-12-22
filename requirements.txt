@@ -1,0 +1,9 @@
+# Run the model (src/run_local.py)
+llama-cpp-python
+huggingface_hub
+
+# Rebuild the dataset (src/build_passages.py)
+pyarrow
+
+# Evaluation scripts use only the standard library and a running llama-server
+# Training and export: see train/ (Kaggle: transformers, peft, bitsandbytes, datasets)

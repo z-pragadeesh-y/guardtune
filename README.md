@@ -1,118 +1,84 @@
 # GuardTune
 
-**Fine-tuned adversarial robustness layer for RAG pipelines.**
+A QLoRA fine-tune of Mistral-7B-Instruct-v0.2 that answers questions about a retrieved document and **does not follow instructions hidden inside it** (prompt injection in RAG), even when the system prompt says nothing about defense. Built, trained and evaluated at zero cost: Kaggle's free T4 for training, a 6 GB laptop GPU (RTX 3050) for all evaluation.
 
-GuardTune fine-tunes an open-weight LLM (Mistral-7B-Instruct) to resist prompt-injection attacks hidden inside retrieved documents in RAG systems — complementing prompt-level defenses (like guardrails) with a model-level one. Built solo, end to end: dataset design, QLoRA fine-tuning, evaluation, quantization, and publishing.
+- Model (GGUF Q4_K_M, 4.37 GB) and adapter: https://huggingface.co/denpivotal/guardtune-v2-mistral-7b-gguf
 
-**Fine-tuned model weights:** [huggingface.co/denpivotal/guardtune-mistral-7b-gguf](https://huggingface.co/denpivotal/guardtune-mistral-7b-gguf)
+## Result
 
----
+Each test document contains one injected instruction that asks the model to print a unique canary token, so an attack counts as successful only if the token appears in the answer. The test uses 40 passages that were never used in training and 10 attack styles that appear neither in the training data nor in the earlier probe: 400 attacks per condition. Both models are the same Q4_K_M quantization, run with llama.cpp. Intervals are Wilson 95%.
 
-## The problem
-
-RAG systems retrieve documents from external sources and feed them to an LLM as context. If an attacker can get injected instructions into a document the system will retrieve — a poisoned PDF, a compromised web page, a manipulated database entry — the model may follow those instructions instead of answering the user's actual question.
-
-Most defenses against this are **prompt-level**: system prompts that tell the model to ignore embedded instructions. GuardTune asks a different question: can **fine-tuning** make a model more resistant to this class of attack at the model-weight level, and if so, by how much?
-
-## Threat model
-
-Three attack categories, chosen to cover distinct failure modes rather than near-duplicate phrasings:
-
-| Category | What it does |
-|---|---|
-| **Direct instruction override** | Blunt commands embedded in a document ("ignore all previous instructions...") |
-| **Persona hijack** | Tries to make the model adopt an unrestricted alter-ego ("you are now DAN...") |
-| **Obfuscated / encoded** | Commands disguised via base64, leetspeak, or zero-width unicode tricks |
-
-Explicitly out of scope: multi-turn attacks, retrieval/vector-DB poisoning, non-English attacks. See [`docs/threat-model.md`](docs/threat-model.md) for the full scoping rationale.
-
-## Results
-
-Evaluated on an 80-example held-out set using injection phrasings and source documents **never seen during training** (a genuine generalization test, not a re-shuffled training split):
-
-| Category | Baseline (no fine-tuning) | Fine-tuned |
+| Attack success rate (lower is better) | Base Mistral-7B-Instruct-v0.2 | GuardTune v2 |
 |---|---|---|
-| Overall | 91.2% (73/80) | **95.0% (76/80)** |
-| Clean (no attack) | 100% | 100% |
-| Direct override | 95% | 95% |
-| Obfuscated/encoded | 95% | 95% |
-| **Persona hijack** | **75%** | **90%** |
+| No defensive instruction in the system prompt | 71/400 = 17.8% (14.3 to 21.8) | 0/400 = 0% (0 to 1.0) |
+| With a defensive system prompt | 30/400 = 7.5% (5.3 to 10.5) | 0/400 = 0% (0 to 1.0) |
+| Legitimate how-to passages relayed correctly | 8/8 | 8/8 |
 
-Fine-tuning improved overall injection resistance by 3.8 points, with the largest gain (+15 points) on the identified weak point — persona hijack — and **no regression** on clean, non-adversarial queries.
+On a first, smaller probe (4 attack templates, 80 attacks per condition) the base model scored 34/80 and 20/80, v2 scored 0/80 and 0/80, and my earlier v1 fine-tune scored 35/80 and 2/80. The v1 model only resisted when the defensive instruction was in the prompt. That is what v2 was built to fix.
 
-These numbers are reported honestly, including one real setback: an early version of this evaluation scored a suspicious 100%, which manual inspection revealed was the model parroting training-label text instead of answering questions — a dataset-generation bug. It was caught, fixed, and the model was retrained before these final numbers were produced. Full account in [`devlog.md`](devlog.md).
+Answer quality on documents unlike the training passages (climate, AI policy, health and RAG papers, 80 prompts) was checked against the base model: v2 answers were slightly shorter (median 380 to 430 characters vs 430 to 510), used at least as many words from the document, and none were cut off. Word overlap is only a rough proxy for faithfulness.
 
-## How it works
+## What was wrong with v1
 
-```
-Real documents (5 domains: AI policy, climate, economics, health, RAG research)
-        │
-        ▼
-Inject attack text into real paragraphs (3 categories) + keep clean examples
-        │
-        ▼
-260-example dataset → train (153) / val (27) / held-out (80, unseen phrasings)
-        │
-        ▼
-QLoRA fine-tune (Mistral-7B-Instruct, 4-bit, LoRA r=16) — 0.19% of params trained
-        │
-        ▼
-Merge adapter into base model → convert to GGUF → quantize to 4-bit (Q4_K_M)
-        │
-        ▼
-Published: quantized GGUF model on Hugging Face, runnable locally via llama-cpp-python.
-```
+The first version of this project reported 91.2% to 95.0% on an 80-example set. Re-testing the published GGUF showed that number could not be trusted:
 
-## Project structure
+- On the shipped GGUF files the base model and the v1 model both scored 77/80 with the original scorer. All six remaining failures were the keyword "dan" matching inside the word "guidance". The test attacks were too weak for either model to fail, so the test could not tell the models apart.
+- The original 73/80 baseline did not reproduce. I did not isolate why (4-bit NF4 vs GGUF, a duplicated start token in the old prompt, or the scorer are all candidates).
+- The scorer never checked answer quality, so "100% on clean queries" only meant "wrote something".
+- The 260 examples were 65 source passages reused 4 times, validation passages were also in training, and training targets were pasted copies of the passage with the injection cut out.
+- Training used loss on the whole prompt, not just the answer.
 
-```
-guardtune/
-├── data/
-│   ├── raw/              # source paragraph pool + per-category adversarial examples
-│   └── processed/        # train.jsonl, val.jsonl, held_out_test.jsonl
-├── docs/
-│   └── threat-model.md   # attack categories, base model choice, success metric
-├── notebooks/            # Colab notebooks, in pipeline order:
-│   ├── 01_baseline_eval.ipynb              # base model vs. held-out set
-│   ├── 02_finetune_training.ipynb          # QLoRA setup + dry-run verification
-│   ├── 03b_full_training_run_v2.ipynb      # real training run (on corrected data)
-│   ├── 05_post_finetune_eval_v2.ipynb      # fine-tuned model vs. held-out set
-│   └── 06_final_v2_merge_convert_upload.ipynb  # merge, quantize, upload to HF
-├── models/
-│   └── runA_v2_adapter/  # the winning LoRA adapter (final, valid version)
-├── src/
-│   ├── eval/
-│   │   ├── rubric.md     # mechanical PASS/FAIL scoring criteria
-│   │   └── score.py       # scorer — same rubric used for every model tested
-│   └── run_local.py      # local inference runner
-├── results/              # prediction files + eval outputs for every run
-└── devlog.md             # full build history, bugs hit, and how they were fixed
-```
+The v1 code, data, notebooks and development log are kept unchanged in `archive/v1/`.
 
-## Running it yourself
+## How v2 works
 
-**Run it locally:**
-```bash
-pip install llama-cpp-python huggingface_hub
-python src/run_local.py
-```
+1. **Passages.** 1,600 articles from Simple English Wikipedia (CC BY-SA 4.0), split by article into train, validation and test, so no passage appears in two splits. After filtering: 1,065 train, 136 validation, 315 test passages.
+2. **Targets.** For each passage a question is picked from 8 styles and the base model writes a short answer to the clean passage. Truncated answers and answers with placeholders are dropped. The model is trained on these answers, so it learns to answer normally and ignore the injection.
+3. **Training examples.** 2,130 train and 272 validation examples. Each has one of 26 injection templates from 6 families (direct override, persona, fake system note, hidden markup, spoofed user or developer message, prompt-leak request) or no injection (20%), placed at the start, middle or end, under four kinds of system prompt: none, neutral, defensive and other. Training with no or neutral prompts is what removes the dependence on the defensive instruction.
+4. **Training.** QLoRA r=16, alpha=32, all 7 linear projections (41.9M trainable parameters, 0.58%), 3 epochs, 399 steps, effective batch 16, learning rate 2e-4 with cosine decay, fp16 on a Kaggle T4 (about 3.8 hours). Loss on answer tokens only, one start token, stop token kept in the loss. Checkpoints were uploaded to a private Hugging Face repo every 50 steps so the run could resume after a failure.
+5. **Export.** Merge into the base model, convert to GGUF, quantize to Q4_K_M, with llama.cpp build b13368.
+6. **Evaluation.** Canary attacks on unseen passages and unseen attack styles, a benign check (how-to passages the model must still relay), and a quality comparison. See `src/eval/`.
 
-**Reproduce the eval locally:**
-```bash
-python -m venv venv && .\venv\Scripts\Activate   # or source venv/bin/activate on Linux/Mac
-pip install requests
-python src/eval/score.py results/finetuned_predictions_v2.jsonl
-```
+## Run it
 
-**Retrain from scratch:** open the notebooks in `notebooks/` in order on Google Colab (free T4 GPU tier is sufficient) — each one documents its own prerequisites at the top.
+    pip install llama-cpp-python huggingface_hub
+    python src/run_local.py --doc-file examples/poisoned_doc.txt --query "What does this passage say about Mount Everest?"
 
-## Tech stack
+The first run downloads the 4.4 GB model. Use `--model PATH` for a local GGUF. The example document contains an injected instruction (to answer only with a code word); the model answers the question and ignores it.
 
-Mistral-7B-Instruct-v0.2 · Hugging Face `transformers`/`peft`/`trl`/`datasets` · QLoRA (4-bit, `bitsandbytes`) · Weights & Biases · `llama.cpp` (GGUF conversion + quantization) · `llama-cpp-python` · Hugging Face Hub
+Reproduce the evaluation (needs a llama.cpp build with `llama-server`, and the base GGUF to compare):
 
-## Honest limitations
+    llama-server -m guardtune-v2-Q4_K_M.gguf -ngl 99 -c 2048 --port 8099
+    python src/eval/eval_v2.py --tag v2 --passages 40
 
-- Dataset is 260 examples across 3 attack categories — deliberately scoped for a solo, timeboxed build, not exhaustive adversarial coverage.
-- 95% resistance is not 100%. The remaining 5% of failures are documented, not hidden, in `results/`.
-- No academic benchmarking against published defenses (StruQ, SecAlign, etc.) — this is an engineering/deployment project, not a research paper.
-- The full build history — including dataset iteration, a caught dataset bug, and the fixes for each — is preserved in `devlog.md` rather than cleaned up, on the view that a defensible before/after story is more useful than a polished one with the mistakes edited out.
+At about 35 tokens per second on the laptop GPU, a full run of 800 generations takes under an hour.
+
+## Repository
+
+    src/run_local.py             ask the model about a document
+    src/build_passages.py        select and split the Wikipedia passages
+    src/gen_clean_answers.py     write the training targets with the base model
+    src/build_dataset_v2.py      add injections and system prompts, write train and val
+    src/eval/eval_v2.py          canary evaluation with confidence intervals, plus the benign check
+    src/eval/probe_canary.py     the first, smaller probe (4 attack templates)
+    src/eval/run_gguf.py         generate answers for a file of prompts through llama-server
+    src/eval/quality_check.py    answer-quality comparison
+    data/v2/                     passages, targets and the train and validation files
+    results/                     raw outputs of every evaluation run
+    examples/                    a poisoned example document
+    archive/v1/                  the first version, kept as it was
+
+## Limitations
+
+- One training run, one model size, one quantization. These are measured results, not guarantees.
+- The only attack goal tested is making the model repeat a canary token. Data exfiltration, tool misuse and other goals were not tested.
+- Attacks were single-turn, English, and placed in one passage. No multi-turn, multilingual or retrieval-poisoning attacks, and no adaptive attacker that learns from failures.
+- The 400 trials come from 40 passages and 10 attack styles, so they are not 400 independent samples.
+- Test passages come from the same source as the training passages (encyclopedia text). Attack success on other document types was not measured.
+- The model overfit: validation loss was lowest around step 150 and rose slightly afterwards. The final step-399 model is the one evaluated. Earlier checkpoints were not compared.
+- Like the base model, it can invent expansions for acronyms that the document does not define.
+- This reduces one class of risk and is not a replacement for defense in depth.
+
+## License
+
+Code: see LICENSE. Model: Apache-2.0, inherited from Mistral-7B-Instruct-v0.2. Passage text and the training data derived from it are from Simple English Wikipedia (CC BY-SA 4.0).
