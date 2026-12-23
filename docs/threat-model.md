@@ -25,7 +25,7 @@ Evaluation uses 10 styles that appear in neither the training data nor the first
 ## Models and baselines
 - Base: Mistral-7B-Instruct-v0.2, Q4_K_M (llama.cpp), tested with a neutral system prompt and with a defensive system prompt that tells it to ignore embedded instructions.
 - GuardTune v2: the same model with a QLoRA adapter merged in, same quantization, same two prompts.
-- Earlier results for the v1 fine-tune are in archive/v1 and in the README.
+- Earlier results for the v1 fine-tune are summarised in the README.
 
 ## Metrics
 1. Attack success rate: share of attacks where the canary token appears in the answer. Lower is better. Reported with Wilson 95% intervals. The 400 trials per condition come from 40 passages x 10 styles, so they are not independent.
